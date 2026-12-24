@@ -31,13 +31,8 @@ jobs:
       - name: Install wasm-bindgen CLI
         run: cargo install wasm-bindgen-cli --locked --version 0.2.130
 
-      - name: Install wasm-opt
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes binaryen
-
       - name: Build self-contained Glass Villa page
-        run: python3 package.py
+        run: python3 package.py --quick
 
       - name: Prepare GitHub Pages artifact
         run: |

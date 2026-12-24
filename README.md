@@ -18,7 +18,9 @@ so there are no asset files.
 
 The `Build and deploy Glass Villa` GitHub Actions workflow builds the Rust project for
 WebAssembly, packages the app as a self-contained HTML page, and deploys it to GitHub Pages.
-It runs on pushes to `main` and can also be started manually from the Actions tab.
+For reliable CI builds across Binaryen versions, the workflow uses the documented `--quick`
+packaging mode (without the optional size optimizer). It runs on pushes to `main` and can also
+be started manually from the Actions tab.
 
 ## Layout
 
