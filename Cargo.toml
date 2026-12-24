@@ -1,0 +1,33 @@
+[package]
+name = "villa"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+bevy = { version = "=0.20.1", default-features = false, features = [
+    "std", "async_executor", "bevy_asset", "bevy_log", "bevy_winit", "bevy_window",
+    "bevy_render", "bevy_core_pipeline", "bevy_pbr", "bevy_light", "bevy_camera",
+    "bevy_color", "bevy_image", "bevy_mesh", "bevy_shader", "bevy_material",
+    "bevy_mikktspace", "bevy_post_process", "bevy_anti_alias", "hdr",
+    "tonemapping_luts", "ktx2", "zstd_rust", "webgl2", "web",
+] }
+wasm-bindgen = "0.2"
+
+[profile.release]
+opt-level = 2
+codegen-units = 16
+panic = "abort"
+strip = true
+
+# smaller download for the packaged page
+[profile.dist]
+inherits = "release"
+lto = "thin"
+codegen-units = 1
+opt-level = "s"
+
+[profile.dist.package.villa]
+opt-level = 3

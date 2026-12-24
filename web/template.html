@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Glass Villa · Rust + Bevy</title>
+<meta name="claude:search" content="An interactive 3D model of a modern glass villa with a pool and garden, built with Rust, Bevy and WebAssembly. Drag to orbit, pick a viewpoint, and switch between day, sunset and night. A luxury house architecture visualisation.">
+<style>
+  :root { --ink:#f4efe7; --dim:rgba(244,239,231,.62); --glass:rgba(16,18,24,.46); --line:rgba(255,255,255,.14); --accent:#e9c48f; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { height:100%; overflow:hidden; background:#0b0d12; color:var(--ink);
+    font:13px/1.3 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #stage { position:fixed; left:0; top:0; width:100%; height:100%; transform-origin:0 0; }
+  #villa { display:block; width:100%; height:100%; touch-action:none; cursor:grab; outline:none; }
+  #villa:active { cursor:grabbing; }
+  header { position:fixed; left:max(18px, env(safe-area-inset-left)); top:max(14px, env(safe-area-inset-top)); pointer-events:none; text-shadow:0 1px 10px rgba(0,0,0,.55); }
+  h1 { font:400 clamp(20px, 3.2vw, 30px)/1.1 Georgia, "Times New Roman", serif; letter-spacing:.02em; }
+  header p { color:var(--ink); opacity:.78; font-size:11px; letter-spacing:.2em; text-transform:uppercase; margin-top:5px; }
+  nav { position:fixed; left:0; right:0; bottom:max(14px, env(safe-area-inset-bottom)); display:flex; flex-wrap:wrap; justify-content:center; gap:8px; padding:0 10px; pointer-events:none; }
+  .group { display:flex; flex-wrap:wrap; justify-content:center; gap:2px; padding:4px; border-radius:22px; background:var(--glass); border:1px solid var(--line);
+    backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); pointer-events:auto; }
+  button { font:inherit; color:var(--dim); background:none; border:0; border-radius:18px; padding:8px 13px; cursor:pointer; transition:background .2s, color .2s; }
+  button:hover { color:var(--ink); }
+  button:focus-visible { outline:2px solid var(--accent); }
+  button[aria-pressed="true"] { background:var(--accent); color:#1b140b; }
+  #loader { position:fixed; inset:0; display:grid; place-content:center; text-align:center; gap:16px; background:radial-gradient(circle at 50% 40%, #232838, #0b0d12 70%); transition:opacity .7s; z-index:5; padding:24px; }
+  #loader.done { opacity:0; pointer-events:none; }
+  #status { color:var(--dim); max-width:34ch; margin:0 auto; }
+  .bar { width:180px; height:2px; margin:0 auto; background:var(--line); overflow:hidden; }
+  .bar i { display:block; width:40%; height:100%; background:var(--accent); animation:slide 1.2s ease-in-out infinite; }
+  @keyframes slide { from { transform:translateX(-100%); } to { transform:translateX(260%); } }
+  @media (max-width:560px) { button { padding:7px 10px; font-size:12px; } header p { display:none; } }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="villa" tabindex="0" aria-label="Interactive 3D model of a modern glass villa. Drag to orbit, scroll or pinch to zoom."></canvas></div>
+<header><h1>Glass Villa</h1><p>Drag to orbit · scroll or pinch to zoom</p></header>
+<nav>
+  <div class="group" role="group" aria-label="Viewpoint">
+    <button data-view="0" aria-pressed="true">Garden</button>
+    <button data-view="1">Pool</button>
+    <button data-view="2">Front</button>
+    <button data-view="3">Entrance</button>
+    <button data-view="4">Aerial</button>
+    <button data-view="5">Living</button>
+  </div>
+  <div class="group" role="group" aria-label="Time of day">
+    <button data-time="0">Day</button>
+    <button data-time="1" aria-pressed="true">Sunset</button>
+    <button data-time="2">Night</button>
+  </div>
+  <div class="group"><button id="spin" aria-pressed="false">Auto-rotate</button></div>
+</nav>
+<div id="loader"><h1>Glass Villa</h1><div class="bar"><i></i></div><div id="status">Unpacking the model…</div></div>
+
+<script id="payload" type="application/octet-stream">__WASM__</script>
+<script>__JS__</script>
+<script>
+(async () => {
+  const status = document.getElementById('status');
+  const loader = document.getElementById('loader');
+  const fail = (message) => { status.textContent = message; loader.querySelector('.bar').hidden = true; };
+  // let the loading text paint before each long, blocking step
+  const paint = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+  try {
+    if (!document.createElement('canvas').getContext('webgl2')) return fail('This browser has no WebGL2, which the villa needs.');
+    if (!('DecompressionStream' in window)) return fail('This browser is too old to unpack the model. Please update it.');
+    await paint();
+    const text = atob(document.getElementById('payload').textContent.trim());
+    const packed = new Uint8Array(text.length);
+    for (let i = 0; i < text.length; i++) packed[i] = text.charCodeAt(i);
+    const bytes = await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    status.textContent = 'Compiling WebAssembly…';
+    await paint();
+    await wasm_bindgen({ module_or_path: bytes });
+    status.textContent = 'Building the house, garden and sky…';
+    await paint();
+    // Render at no more than 1.5 device pixels per point: dense screens would otherwise
+    // draw several million pixels twice over (once more for the pool reflection).
+    const stage = document.getElementById('stage');
+    const fit = () => {
+      const k = Math.min(1, 1.5 / (devicePixelRatio || 1));
+      stage.style.width = innerWidth * k + 'px';
+      stage.style.height = innerHeight * k + 'px';
+      stage.style.transform = `scale(${1 / k})`;
+    };
+    fit();
+    addEventListener('resize', fit);
+    try { wasm_bindgen.start(matchMedia('(pointer: coarse)').matches); }
+    catch (e) { if (!String(e).includes('control flow')) throw e; }
+
+    const wait = setInterval(() => {
+      if (wasm_bindgen.frames_drawn() > 8) { loader.classList.add('done'); clearInterval(wait); }
+    }, 200);
+
+    const press = (selector, chosen) => document.querySelectorAll(selector).forEach(b => b.setAttribute('aria-pressed', b === chosen));
+    document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => {
+      press('[data-view]', button);
+      wasm_bindgen.set_view(Number(button.dataset.view));
+    }));
+    document.querySelectorAll('[data-time]').forEach(button => button.addEventListener('click', () => {
+      press('[data-time]', button);
+      wasm_bindgen.set_time_of_day(Number(button.dataset.time));
+    }));
+    const spin = document.getElementById('spin');
+    spin.addEventListener('click', () => {
+      const on = spin.getAttribute('aria-pressed') !== 'true';
+      spin.setAttribute('aria-pressed', on);
+      wasm_bindgen.set_auto_orbit(on);
+    });
+    addEventListener('keydown', (e) => {
+      const view = '123456'.indexOf(e.key);
+      if (view >= 0) document.querySelector(`[data-view="${view}"]`).click();
+    });
+  } catch (error) {
+    console.error(error);
+    fail('The villa could not start: ' + error.message);
+  }
+})();
+</script>
+</body>
+</html>
